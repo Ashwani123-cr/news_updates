@@ -1,0 +1,676 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>HN News Reader</title>
+  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet"/>
+
+  <style>
+    :root {
+      --bg:       #0a0a0a;
+      --surface:  #111111;
+      --surface2: #1a1a1a;
+      --border:   #222222;
+      --accent:   #ff6b2b;
+      --accent2:  #ffaa00;
+      --text:     #f0ece4;
+      --muted:    #555555;
+      --card-bg:  #131313;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'DM Sans', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+    }
+
+    /* ── Scanline texture overlay ── */
+    body::before {
+      content: '';
+      position: fixed; inset: 0;
+      background: repeating-linear-gradient(
+        0deg,
+        transparent,
+        transparent 2px,
+        rgba(255,255,255,0.012) 2px,
+        rgba(255,255,255,0.012) 4px
+      );
+      pointer-events: none; z-index: 999;
+    }
+
+    /* ── HEADER ── */
+    header {
+      border-bottom: 1px solid var(--border);
+      padding: 0 40px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 68px;
+      position: sticky; top: 0;
+      background: rgba(10,10,10,0.92);
+      backdrop-filter: blur(12px);
+      z-index: 100;
+    }
+
+    .logo {
+      font-family: 'Bebas Neue', sans-serif;
+      font-size: 28px;
+      letter-spacing: 3px;
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .logo-dot {
+      width: 8px; height: 8px;
+      background: var(--accent);
+      border-radius: 50%;
+      animation: pulse 2s infinite;
+    }
+
+    @keyframes pulse {
+      0%,100% { box-shadow: 0 0 0 0 #ff6b2b60; }
+      50%      { box-shadow: 0 0 0 6px transparent; }
+    }
+
+    .live-badge {
+      font-size: 10px;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      color: var(--accent);
+      border: 1px solid #ff6b2b40;
+      padding: 3px 10px;
+      border-radius: 20px;
+      font-weight: 600;
+    }
+
+    /* ── TOPIC BAR ── */
+    .topic-bar {
+      padding: 20px 40px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface);
+    }
+
+    .topic-label {
+      font-size: 10px;
+      letter-spacing: 2.5px;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-right: 6px;
+    }
+
+    .topic-btn {
+      font-family: 'DM Sans', sans-serif;
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 0.5px;
+      padding: 8px 18px;
+      border-radius: 4px;
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--muted);
+      cursor: pointer;
+      transition: all 0.2s;
+      text-transform: uppercase;
+    }
+
+    .topic-btn:hover {
+      color: var(--text);
+      border-color: #444;
+    }
+
+    .topic-btn.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #000;
+    }
+
+    /* ── SEARCH ── */
+    .search-wrap {
+      margin-left: auto;
+      position: relative;
+    }
+
+    #search-input {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 8px 14px 8px 36px;
+      color: var(--text);
+      font-family: 'DM Sans', sans-serif;
+      font-size: 13px;
+      outline: none;
+      width: 220px;
+      transition: border-color 0.2s;
+    }
+
+    #search-input:focus { border-color: var(--accent); }
+    #search-input::placeholder { color: var(--muted); }
+
+    .search-icon {
+      position: absolute; left: 12px; top: 50%;
+      transform: translateY(-50%);
+      color: var(--muted); font-size: 14px;
+      pointer-events: none;
+    }
+
+    /* ── MAIN LAYOUT ── */
+    main {
+      max-width: 1100px;
+      margin: 0 auto;
+      padding: 40px 40px 80px;
+    }
+
+    /* ── STATUS BAR ── */
+    .status-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 28px;
+    }
+
+    .status-bar h2 {
+      font-family: 'Bebas Neue', sans-serif;
+      font-size: 32px;
+      letter-spacing: 2px;
+      color: var(--text);
+    }
+
+    .status-bar h2 span { color: var(--accent); }
+
+    .result-count {
+      font-size: 12px;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    /* ── NEWS GRID ── */
+    #news-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+      gap: 1px;
+      background: var(--border);
+      border: 1px solid var(--border);
+    }
+
+    /* ── NEWS CARD ── */
+    .news-card {
+      background: var(--card-bg);
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      transition: background 0.2s;
+      animation: cardIn 0.4s ease both;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .news-card::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 0;
+      width: 3px; height: 100%;
+      background: var(--accent);
+      transform: scaleY(0);
+      transform-origin: bottom;
+      transition: transform 0.25s ease;
+    }
+
+    .news-card:hover { background: #161616; }
+    .news-card:hover::before { transform: scaleY(1); }
+
+    @keyframes cardIn {
+      from { opacity: 0; transform: translateY(10px); }
+      to   { opacity: 1; transform: none; }
+    }
+
+    .card-meta {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .card-source {
+      font-size: 10px;
+      letter-spacing: 1.5px;
+      text-transform: uppercase;
+      color: var(--accent);
+      font-weight: 600;
+    }
+
+    .card-sep { color: var(--border); font-size: 12px; }
+
+    .card-time {
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .card-points {
+      margin-left: auto;
+      font-size: 11px;
+      color: var(--muted);
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .card-points::before {
+      content: '▲';
+      font-size: 9px;
+      color: var(--accent2);
+    }
+
+    .card-title {
+      font-size: 15px;
+      font-weight: 600;
+      line-height: 1.5;
+      color: var(--text);
+    }
+
+    .card-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-top: auto;
+    }
+
+    .card-author {
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .card-author span { color: #444; }
+
+    .read-link {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 1.5px;
+      text-transform: uppercase;
+      color: var(--accent);
+      text-decoration: none;
+      border: 1px solid #ff6b2b40;
+      padding: 5px 12px;
+      border-radius: 3px;
+      transition: all 0.2s;
+    }
+
+    .read-link:hover {
+      background: var(--accent);
+      color: #000;
+    }
+
+    /* ── LOADING STATE ── */
+    .loading-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+      gap: 1px;
+      background: var(--border);
+      border: 1px solid var(--border);
+    }
+
+    .skeleton {
+      background: var(--card-bg);
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .skel-line {
+      border-radius: 2px;
+      background: linear-gradient(90deg, #1a1a1a 25%, #222 50%, #1a1a1a 75%);
+      background-size: 200% 100%;
+      animation: shimmer 1.4s infinite;
+    }
+
+    @keyframes shimmer {
+      from { background-position: 200% 0; }
+      to   { background-position: -200% 0; }
+    }
+
+    /* ── ERROR STATE ── */
+    .error-state {
+      text-align: center;
+      padding: 80px 20px;
+      color: var(--muted);
+    }
+
+    .error-state span { font-size: 48px; display: block; margin-bottom: 16px; }
+    .error-state p { font-size: 14px; line-height: 1.7; }
+
+    /* ── EMPTY STATE ── */
+    .empty-state {
+      text-align: center;
+      padding: 80px 20px;
+      color: var(--muted);
+      grid-column: 1 / -1;
+    }
+
+    .empty-state span { font-size: 40px; display: block; margin-bottom: 12px; }
+
+    /* ── FOOTER ── */
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 24px 40px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11px;
+      color: var(--muted);
+      letter-spacing: 0.5px;
+    }
+
+    footer a { color: var(--muted); text-decoration: none; }
+    footer a:hover { color: var(--accent); }
+
+    @media (max-width: 600px) {
+      header, .topic-bar, main, footer { padding-left: 20px; padding-right: 20px; }
+      .search-wrap { display: none; }
+      #news-grid, .loading-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- ── HEADER ── -->
+<header>
+  <div class="logo">
+    <div class="logo-dot"></div>
+    SIGNAL
+  </div>
+  <div class="live-badge">● Live Feed</div>
+</header>
+
+<!-- ── TOPIC BAR ── -->
+<div class="topic-bar">
+  <span class="topic-label">Topic</span>
+
+  <!-- Topic buttons — add more here if you want -->
+  <button class="topic-btn active" data-topic="Technology">Tech</button>
+  <button class="topic-btn" data-topic="AI">AI</button>
+  <button class="topic-btn" data-topic="War">War</button>
+  <button class="topic-btn" data-topic="JavaScript">JS</button>
+  <button class="topic-btn" data-topic="CSS">CSS</button>
+  <button class="topic-btn" data-topic="Startup">Startup</button>
+  <button class="topic-btn" data-topic="Science">Science</button>
+
+  <!-- Search bar -->
+  <div class="search-wrap">
+    <span class="search-icon">🔍</span>
+    <input type="text" id="search-input" placeholder="Search any topic..."/>
+  </div>
+</div>
+
+<!-- ── MAIN CONTENT ── -->
+<main>
+  <div class="status-bar">
+    <h2>Latest in <span id="current-topic">Technology</span></h2>
+    <span class="result-count" id="result-count"></span>
+  </div>
+
+  <!-- News cards render here -->
+  <div id="news-grid"></div>
+</main>
+
+<!-- ── FOOTER ── -->
+<footer>
+  <span>SIGNAL — Powered by <a href="https://hn.algolia.com/api" target="_blank">Hacker News Algolia API</a></span>
+  <span>Data updates in real time · No API key required</span>
+</footer>
+
+<script>
+  // ============================================================
+  // DOM REFERENCES
+  // ============================================================
+  const grid        = document.getElementById("news-grid");
+  const topicLabel  = document.getElementById("current-topic");
+  const resultCount = document.getElementById("result-count");
+  const searchInput = document.getElementById("search-input");
+
+  let currentTopic = "Technology";
+
+
+  // ============================================================
+  // SEEDED / FALLBACK DATA
+  // These articles are always available — no internet needed.
+  // They also show instantly while the live API loads.
+  // ============================================================
+  const SEEDED = {
+    Technology: [
+      { title: "The State of JavaScript 2024: Trends and Insights", url: "https://stateofjs.com", author: "sacha_greif", points: 1842, created_at: "2024-11-01T10:00:00Z" },
+      { title: "Why SQLite is Taking Over the World", url: "https://sqlite.org/whentouse.html", author: "drhipp", points: 1520, created_at: "2024-10-18T08:30:00Z" },
+      { title: "The Death of the Junior Developer", url: "https://www.techradar.com/pro/junior-developer-2024", author: "techwriter99", points: 987, created_at: "2024-10-05T14:20:00Z" },
+      { title: "Linux 6.10 Released With Massive Performance Improvements", url: "https://kernel.org", author: "torvalds", points: 873, created_at: "2024-09-29T09:00:00Z" },
+      { title: "How Cloudflare Workers Changed the Way We Think About Edge Computing", url: "https://blog.cloudflare.com/workers-2024", author: "cf_dev", points: 760, created_at: "2024-09-14T11:45:00Z" },
+      { title: "Git 2.45 — What's New and What Changed", url: "https://github.blog/git-2-45", author: "gitpro", points: 654, created_at: "2024-08-22T16:00:00Z" },
+    ],
+    AI: [
+      { title: "OpenAI Releases GPT-5 with Multimodal Reasoning", url: "https://openai.com/blog/gpt-5", author: "sama", points: 3210, created_at: "2024-11-05T12:00:00Z" },
+      { title: "Google DeepMind's AlphaFold 3 Predicts All Molecules of Life", url: "https://deepmind.google/alphafold3", author: "demis_hassabis", points: 2890, created_at: "2024-10-20T09:15:00Z" },
+      { title: "The Hidden Costs of Running LLMs in Production", url: "https://www.llmcosts.dev", author: "mleng_anon", points: 1450, created_at: "2024-10-08T07:30:00Z" },
+      { title: "Mistral 7B vs LLaMA 3: A Real-World Benchmark", url: "https://huggingface.co/blog/mistral-vs-llama", author: "hf_team", points: 1120, created_at: "2024-09-25T13:00:00Z" },
+      { title: "AI Is Making Developers Faster — But Are They Learning Less?", url: "https://www.theverge.com/ai-developers-2024", author: "verge_tech", points: 980, created_at: "2024-09-10T10:00:00Z" },
+      { title: "How RAG (Retrieval Augmented Generation) Actually Works", url: "https://www.pinecone.io/learn/rag", author: "pinecone_io", points: 870, created_at: "2024-08-30T15:20:00Z" },
+    ],
+    War: [
+      { title: "Ukraine Drone Strikes Reach Record Numbers in 2024", url: "https://www.bbc.com/news/ukraine-drones-2024", author: "bbc_news", points: 2100, created_at: "2024-11-03T08:00:00Z" },
+      { title: "How Satellite Internet Changed Modern Warfare", url: "https://www.wired.com/satellite-war", author: "wired_staff", points: 1760, created_at: "2024-10-15T11:00:00Z" },
+      { title: "The Rise of AI-Assisted Targeting in Military Operations", url: "https://www.technologyreview.com/ai-military", author: "mit_review", points: 1430, created_at: "2024-09-28T09:45:00Z" },
+      { title: "Gaza Ceasefire Talks Resume in Cairo", url: "https://apnews.com/gaza-ceasefire-2024", author: "ap_reporter", points: 1200, created_at: "2024-09-12T14:00:00Z" },
+      { title: "Russia's Drone Production Doubles Despite Western Sanctions", url: "https://reuters.com/russia-drones", author: "reuters_war", points: 980, created_at: "2024-08-20T10:30:00Z" },
+      { title: "The Human Cost: Refugee Crisis Numbers Hit All-Time High", url: "https://www.unhcr.org/refugee-data-2024", author: "unhcr", points: 875, created_at: "2024-08-05T07:00:00Z" },
+    ],
+    JavaScript: [
+      { title: "Bun 1.2 Ships With Native Node.js Compatibility", url: "https://bun.sh/blog/bun-1.2", author: "jarredsumner", points: 2340, created_at: "2024-11-02T10:00:00Z" },
+      { title: "Why I Stopped Using useState and You Should Too", url: "https://dev.to/no-usestate", author: "reactdev_anon", points: 1890, created_at: "2024-10-19T08:00:00Z" },
+      { title: "Announcing TypeScript 5.5 — Inferred Type Predicates", url: "https://devblogs.microsoft.com/typescript/ts-5-5", author: "ms_typescript", points: 1540, created_at: "2024-10-06T14:00:00Z" },
+      { title: "Node.js 22 is Now LTS — Here's What Changed", url: "https://nodejs.org/en/blog/release/v22", author: "nodejs_team", points: 1230, created_at: "2024-09-22T09:00:00Z" },
+      { title: "Building a Real-Time App Without a Framework in 2024", url: "https://joshcollinsworth.com/blog/no-framework", author: "jcollinsworth", points: 990, created_at: "2024-09-08T16:00:00Z" },
+      { title: "The V8 Engine Just Got 30% Faster for Common Patterns", url: "https://v8.dev/blog/maglev", author: "v8_team", points: 876, created_at: "2024-08-18T11:00:00Z" },
+    ],
+    CSS: [
+      { title: "CSS Grid Subgrid is Finally Supported Everywhere", url: "https://css-tricks.com/subgrid-2024", author: "css_tricks", points: 1780, created_at: "2024-11-01T09:00:00Z" },
+      { title: "The New CSS @scope Rule Explained", url: "https://developer.chrome.com/docs/css-scope", author: "chrome_devrel", points: 1430, created_at: "2024-10-17T10:00:00Z" },
+      { title: "You Don't Need Tailwind — Here's Why", url: "https://heydonworks.com/no-tailwind", author: "heydon", points: 1200, created_at: "2024-10-03T13:00:00Z" },
+      { title: "CSS Anchor Positioning: The Feature That Changes Everything", url: "https://webkit.org/blog/anchor-positioning", author: "webkit_team", points: 980, created_at: "2024-09-20T08:00:00Z" },
+      { title: "Modern CSS Reset — 2024 Edition", url: "https://piccalil.li/blog/a-modern-css-reset", author: "piccalilli", points: 870, created_at: "2024-09-07T15:00:00Z" },
+      { title: "oklch() Is the Color Function You've Been Waiting For", url: "https://evilmartians.com/chronicles/oklch", author: "evilmartians", points: 760, created_at: "2024-08-25T11:00:00Z" },
+    ],
+    Startup: [
+      { title: "Y Combinator W25 Batch: 30 Startups to Watch", url: "https://techcrunch.com/yc-w25", author: "tc_reporter", points: 2100, created_at: "2024-11-04T10:00:00Z" },
+      { title: "How Stripe Processes $1 Trillion a Year With 6000 Engineers", url: "https://stripe.com/blog/engineering-scale", author: "stripe_eng", points: 1870, created_at: "2024-10-21T09:00:00Z" },
+      { title: "The Real Reason Most Startups Fail (It's Not the Product)", url: "https://paulgraham.com/startupfail", author: "paulg", points: 1560, created_at: "2024-10-09T11:00:00Z" },
+      { title: "From 0 to $1M ARR in 12 Months: A Founder's Playbook", url: "https://www.indiehackers.com/0-to-1m", author: "indiehacker_x", points: 1340, created_at: "2024-09-26T14:00:00Z" },
+      { title: "Why We Killed Our Mobile App and Went Desktop-Only", url: "https://linear.app/blog/desktop-only", author: "karri_saarinen", points: 1100, created_at: "2024-09-11T10:00:00Z" },
+      { title: "The End of the SaaS Boom: What Comes Next?", url: "https://www.saastr.com/end-of-boom", author: "jasonlk", points: 940, created_at: "2024-08-28T08:00:00Z" },
+    ],
+    Science: [
+      { title: "NASA's Artemis III Moon Landing Crew Announced", url: "https://www.nasa.gov/artemis-iii-crew", author: "nasa_official", points: 2780, created_at: "2024-11-03T12:00:00Z" },
+      { title: "Scientists Discover a New Type of Superconductor at Room Temperature", url: "https://nature.com/superconductor-2024", author: "nature_journal", points: 2410, created_at: "2024-10-22T09:00:00Z" },
+      { title: "CRISPR Cures Sickle Cell Disease in New Trial", url: "https://science.org/crispr-sickle-cell", author: "science_mag", points: 2180, created_at: "2024-10-10T14:00:00Z" },
+      { title: "The James Webb Telescope Found Water on a New Exoplanet", url: "https://esawebb.org/news/water-exoplanet", author: "jwst_team", points: 1990, created_at: "2024-09-27T10:00:00Z" },
+      { title: "How Scientists Are Reversing Aging in Mice — And What It Means for Humans", url: "https://cell.com/aging-reversal", author: "cell_press", points: 1750, created_at: "2024-09-14T08:00:00Z" },
+      { title: "Ocean Temperatures Hit Unprecedented Highs in 2024", url: "https://noaa.gov/ocean-temps-2024", author: "noaa_science", points: 1450, created_at: "2024-08-30T11:00:00Z" },
+    ]
+  };
+
+  // ============================================================
+  // FETCH NEWS — shows seeded data first, then live API data
+  // ============================================================
+  async function fetchNews(topic) {
+    currentTopic = topic;
+    topicLabel.textContent = topic;
+    resultCount.textContent = "";
+
+    // Step 1: Show seeded data immediately (no loading wait!)
+    const seedKey = Object.keys(SEEDED).find(k => k.toLowerCase() === topic.toLowerCase());
+    if (seedKey) {
+      renderNews(SEEDED[seedKey], true); // true = is seeded (shows "seeded" badge)
+    } else {
+      showSkeletons(6); // only show skeletons if no seed data for this topic
+    }
+
+    // Step 2: Try to fetch live data in the background
+    try {
+      const url = `https://hn.algolia.com/api/v1/search?query=${encodeURIComponent(topic)}&hitsPerPage=30`;
+      const res  = await fetch(url);
+      if (!res.ok) throw new Error("Network response was not ok");
+      const data = await res.json();
+
+      // Only update if we got real results back
+      if (data.hits && data.hits.length > 0) {
+        renderNews(data.hits, false); // false = is live
+      }
+      // If API returns nothing, keep showing seeded data silently
+
+    } catch (err) {
+      // If fetch fails but we already showed seeded data, do nothing
+      // Only show error if there's no seeded data either
+      if (!seedKey) showError();
+    }
+  }
+
+
+  // ============================================================
+  // RENDER NEWS CARDS
+  // ============================================================
+  function renderNews(articles, isSeeded = false) {
+    grid.innerHTML = "";
+
+    // Filter out articles with no URL and no title
+    const valid = articles.filter(a => {
+      const title = a.title || a.story_title;
+      const url   = a.url   || a.story_url;
+      return title && url;
+    });
+
+    if (valid.length === 0) {
+      grid.innerHTML = `
+        <div class="empty-state">
+          <span>📭</span>
+          <p>No results found for "<strong>${currentTopic}</strong>".<br/>Try a different topic.</p>
+        </div>`;
+      return;
+    }
+
+    resultCount.textContent = valid.length + " articles · " + (isSeeded ? "📦 Seeded" : "🟢 Live");
+
+    valid.forEach((article, index) => {
+      const title   = article.title || article.story_title;
+      const url     = article.url   || article.story_url;
+      const author  = article.author || "unknown";
+      const points  = article.points || 0;
+      const time    = article.created_at
+        ? new Date(article.created_at).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })
+        : "";
+
+      // Get domain name from URL for the source label
+      let domain = "";
+      try { domain = new URL(url).hostname.replace("www.", ""); } catch {}
+
+      const card = document.createElement("div");
+      card.className = "news-card";
+
+      // Stagger the card animation by index
+      card.style.animationDelay = (index * 40) + "ms";
+
+      card.innerHTML = `
+        <div class="card-meta">
+          <span class="card-source">${domain || "HN"}</span>
+          <span class="card-sep">·</span>
+          <span class="card-time">${time}</span>
+          ${points ? `<span class="card-points">${points}</span>` : ""}
+        </div>
+        <div class="card-title">${title}</div>
+        <div class="card-footer">
+          <span class="card-author"><span>by</span> ${author}</span>
+          <a class="read-link" href="${url}" target="_blank" rel="noopener">Read →</a>
+        </div>`;
+
+      grid.appendChild(card);
+    });
+  }
+
+
+  // ============================================================
+  // SKELETON LOADING CARDS (shown while fetching)
+  // ============================================================
+  function showSkeletons(count) {
+    grid.innerHTML = "";
+    grid.className = ""; // reset any class if needed
+
+    for (let i = 0; i < count; i++) {
+      grid.innerHTML += `
+        <div class="skeleton">
+          <div class="skel-line" style="height:10px; width:40%"></div>
+          <div class="skel-line" style="height:16px; width:90%"></div>
+          <div class="skel-line" style="height:16px; width:75%"></div>
+          <div class="skel-line" style="height:12px; width:30%"></div>
+        </div>`;
+    }
+  }
+
+
+  // ============================================================
+  // ERROR STATE
+  // ============================================================
+  function showError() {
+    grid.innerHTML = `
+      <div class="error-state" style="grid-column:1/-1">
+        <span>⚠️</span>
+        <p>Failed to load news.<br/>Check your internet connection and try again.</p>
+      </div>`;
+    resultCount.textContent = "";
+  }
+
+
+  // ============================================================
+  // TOPIC BUTTONS — click to switch topic
+  // ============================================================
+  document.querySelectorAll(".topic-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      // Remove active class from all buttons
+      document.querySelectorAll(".topic-btn").forEach(b => b.classList.remove("active"));
+      // Add active to clicked button
+      btn.classList.add("active");
+      // Fetch news for this topic
+      fetchNews(btn.dataset.topic);
+    });
+  });
+
+
+  // ============================================================
+  // SEARCH — press Enter to search custom topic
+  // ============================================================
+  searchInput.addEventListener("keydown", e => {
+    if (e.key === "Enter") {
+      const query = searchInput.value.trim();
+      if (!query) return;
+
+      // Deactivate all topic buttons when searching manually
+      document.querySelectorAll(".topic-btn").forEach(b => b.classList.remove("active"));
+
+      fetchNews(query);
+      searchInput.value = "";
+    }
+  });
+
+
+  // ============================================================
+  // LOAD ON START — fetch default topic when page opens
+  // ============================================================
+  fetchNews("Technology");
+</script>
+</body>
+</html>
